@@ -7,6 +7,8 @@ import { AppService } from './app.service';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
+import { DatabaseModule } from './database/database.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -22,6 +24,8 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger.midd
         },
       ],
     }),
+    DatabaseModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [
