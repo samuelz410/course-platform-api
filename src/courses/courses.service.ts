@@ -5,6 +5,8 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 import { InMemoryStore } from '../database/in-memory.store';
 import { UserRole } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
@@ -12,6 +14,7 @@ import { CreateCourseDto } from './dto/create-course.dto';
 import { QueryCoursesDto } from './dto/query-courses.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import type { Course } from './entities/course.entity';
+import { validateAndProcessThumbnail } from './utils/image-validation.util';
 
 export interface PaginatedCoursesResult {
   items: Course[];
@@ -25,12 +28,16 @@ export interface PaginatedCoursesResult {
 
 @Injectable()
 export class CoursesService implements OnModuleInit {
+  private readonly uploadsDir = path.join(process.cwd(), 'uploads', 'thumbnails');
+
   constructor(
     private readonly store: InMemoryStore,
     private readonly usersService: UsersService,
   ) {}
 
   async onModuleInit(): Promise<void> {
+    await fs.mkdir(this.uploadsDir, { recursive: true });
+
     if (this.store.courses.size === 0) {
       const instructor = await this.usersService.findByEmail(
         'instructor@courseplatform.com',
@@ -149,9 +156,44 @@ export class CoursesService implements OnModuleInit {
     return updated;
   }
 
+  async uploadThumbnail(
+    id: string,
+    fileBuffer: Buffer | undefined,
+    actorId: string,
+    actorRole: UserRole,
+  ): Promise<Course> {
+    const course = this.findOne(id);
+    this.assertCanManageCourse(course, actorId, actorRole);
+
+    const filename = `${course.id}-${Date.now()}.webp`;
+    const outputPath = path.join(this.uploadsDir, filename);
+
+    await validateAndProcessThumbnail(fileBuffer, outputPath);
+
+    if (course.thumbnailUrl) {
+      const previousName = path.basename(course.thumbnailUrl);
+      const previousPath = path.join(this.uploadsDir, previousName);
+      await fs.unlink(previousPath).catch(() => undefined);
+    }
+
+    const updated: Course = {
+      ...course,
+      thumbnailUrl: `/uploads/thumbnails/${filename}`,
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.store.courses.set(id, updated);
+    return updated;
+  }
+
   remove(id: string, actorId: string, actorRole: UserRole): { deletedId: string } {
     const course = this.findOne(id);
     this.assertCanManageCourse(course, actorId, actorRole);
+
+    if (course.thumbnailUrl) {
+      const fileName = path.basename(course.thumbnailUrl);
+      void fs.unlink(path.join(this.uploadsDir, fileName)).catch(() => undefined);
+    }
 
     this.store.courses.delete(id);
     return { deletedId: id };

@@ -9,8 +9,12 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { type AuthenticatedRequest, JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -20,6 +24,12 @@ import { CreateCourseDto } from './dto/create-course.dto';
 import { QueryCoursesDto } from './dto/query-courses.dto';
 import { UpdateCourseDto } from './dto/update-course.dto';
 import type { Course } from './entities/course.entity';
+
+interface UploadedThumbnailFile {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+}
 
 @Controller('courses')
 export class CoursesController {
@@ -46,6 +56,31 @@ export class CoursesController {
       throw new UnauthorizedException('Invalid token payload');
     }
     return this.coursesService.create(dto, req.user.sub);
+  }
+
+  @Post(':id/thumbnail')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.INSTRUCTOR, UserRole.ADMIN)
+  @UseInterceptors(
+    FileInterceptor('thumbnail', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  async uploadThumbnail(
+    @Param('id') id: string,
+    @UploadedFile() file: UploadedThumbnailFile | undefined,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<Course> {
+    if (!req.user?.sub || !req.user?.role) {
+      throw new UnauthorizedException('Invalid token payload');
+    }
+    return this.coursesService.uploadThumbnail(
+      id,
+      file?.buffer,
+      req.user.sub,
+      req.user.role,
+    );
   }
 
   @Patch(':id')
