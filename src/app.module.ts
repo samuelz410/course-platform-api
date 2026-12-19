@@ -10,6 +10,7 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 import { CoursesModule } from './courses/courses.module';
 import { DatabaseModule } from './database/database.module';
+import { LessonsModule } from './lessons/lessons.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -30,6 +31,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AuthModule,
     CoursesModule,
+    LessonsModule,
   ],
   controllers: [AppController],
   providers: [
